@@ -9,6 +9,14 @@ Each change a person could notice gets a line under **Unreleased**, in the
 section it belongs to. At a release, Unreleased takes the version number
 and date.
 
+## Unreleased
+
+### Added
+
+- Turt shares the headset's battery level in `battery.json`, in its settings
+  folder, so a battery monitor can show it without asking the headset itself.
+  Two programs asking at once take each other's replies.
+
 ## 0.3.1 — 2026-10-25
 
 Brings in Neap 0.3.0. Turt's mini panel stays as it was, with its dial,

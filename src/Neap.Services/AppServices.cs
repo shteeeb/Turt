@@ -15,6 +15,7 @@ namespace Neap.Services;
 public static class AppServices
 {
     public static HeadsetService Headset { get; private set; } = null!;
+    public static BatteryShare BatteryShare { get; private set; } = null!;
     public static MixService Mix { get; private set; } = null!;
     public static NoiseService Noise { get; private set; } = null!;
     public static PresetService Presets { get; private set; } = null!;
@@ -46,6 +47,7 @@ public static class AppServices
         AudioRoute = new AudioRoute();
         Ring = Platform.Current.CreateRing(AudioRoute);
         Headset = new HeadsetService(Devices, cabled: () => AudioRoute.Cable.Length > 0);
+        BatteryShare = new BatteryShare(Headset);
         Mix = new MixService(Headset);
         Noise = new NoiseService(Headset);
         Firmware = new FirmwareEditService(Headset, Pretend.Firmware);
@@ -90,6 +92,7 @@ public static class AppServices
         AutoSwitch?.Dispose();
         Profiles?.Dispose();
         Headset?.Dispose();
+        BatteryShare?.Dispose();
         Ring?.Dispose();
         AudioRoute?.Dispose();
         Pretend.Stop();

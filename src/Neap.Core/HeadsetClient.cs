@@ -115,6 +115,13 @@ public sealed class HeadsetClient : IDisposable
     /// <param name="devices">Where to look; what the operating system has when not given.</param>
     /// <param name="failed">Told why a device could not be opened or asked, with its description, so a headset that is there but not answering can be told from one that is not.</param>
     /// <param name="window">How long to give each device to answer; a short while when not given.</param>
+    /// <param name="askFirst">A product id to ask before the others, such as the one that answered last time.</param>
+    /// <param name="drainLimit">
+    /// The most reports to throw away before the question. A short check made
+    /// while another program uses the dock gives a small number, so it does
+    /// not take a whole reply that belongs to that program; see <see cref="Drain"/>.
+    /// </param>
+    /// <param name="answer">Given, the GSI values of the device that answered are copied into it.</param>
     /// <returns>
     /// The client for the device that answered, or null when devices are
     /// present but none has the headset.
@@ -122,10 +129,14 @@ public sealed class HeadsetClient : IDisposable
     /// <exception cref="DeviceNotFoundException">No candidate device is present.</exception>
     public static HeadsetClient? Behind(Func<ushort, bool> allowWrites, out int present, ushort? askLast = null,
         IDeviceSource? devices = null,
-        Action<string, Exception>? failed = null, TimeSpan? window = null)
+        Action<string, Exception>? failed = null, TimeSpan? window = null,
+        ushort? askFirst = null, int drainLimit = 200, IDictionary<string, JsonElement>? answer = null)
     {
         devices ??= SystemDevices.Instance;
-        var candidates = devices.Candidates().OrderBy(d => d.ProductId == askLast).ToList();
+        var candidates = devices.Candidates()
+            .OrderBy(d => d.ProductId == askLast)
+            .ThenBy(d => askFirst is null || d.ProductId != askFirst)
+            .ToList();
         present = candidates.Count;
         if (present == 0)
             throw new DeviceNotFoundException("no Turtle Beach control collection is present");
@@ -141,8 +152,14 @@ public sealed class HeadsetClient : IDisposable
                 // headset is off, so an unowned handle leaks on each pass.
                 client = new HeadsetClient(allowWrites(device.ProductId), devices.Open(device),
                     ownsTransport: true);
-                client.Drain();
-                if (client.ReadCategory("GSI", window ?? AskWindow).Count > 0) return client;
+                client.Drain(drainLimit);
+                var gsi = client.ReadCategory("GSI", window ?? AskWindow);
+                if (gsi.Count > 0)
+                {
+                    if (answer is not null)
+                        foreach (var pair in gsi) answer[pair.Key] = pair.Value.Clone();
+                    return client;
+                }
                 failed?.Invoke(device.Path, client.Unanswered is { } heard
                     ? new InvalidDataException($"it sent something other than the reply asked for: {heard}")
                     : new TimeoutException($"it opened and gave no answer: {client._reads} reads of "

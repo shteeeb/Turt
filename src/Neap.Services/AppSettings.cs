@@ -117,6 +117,15 @@ public sealed class AppSettings
     /// </remarks>
     [JsonPropertyName("sound_follows_headset")] public bool SoundFollowsHeadset { get; set; } = true;
 
+    /// <summary>Whether Turt lets go of the dock while no window is open, and only checks on the headset every few seconds; see <see cref="Core.Connection.DockShare"/>.</summary>
+    /// <remarks>
+    /// Off by default: the chat wheel mix, the Mode button's noise control and
+    /// the microphone that follows the headset stop while the dock is let go.
+    /// It is for someone who wants another program, such as BatteryHub, to
+    /// read the dock.
+    /// </remarks>
+    [JsonPropertyName("share_dock_while_closed")] public bool ShareDockWhileClosed { get; set; }
+
     /// <summary>The output to go back to when the headset goes, by the system's id, or empty for the one before the headset's.</summary>
     [JsonPropertyName("sound_back_to")] public string SoundBackTo { get; set; } = "";
 

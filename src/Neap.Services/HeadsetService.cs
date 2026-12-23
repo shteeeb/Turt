@@ -149,9 +149,45 @@ public sealed class HeadsetService : IDisposable
         if (AppSettings.Current.SettingsLeftWith is ushort left) _link.SettingsLeftEarlierWith(left);
         _status = _link.Status;
         _ui = Platform.Current.Ui;
+        // The main window counts as open until it says otherwise, so the
+        // first connect is a full one whether the window shows or goes
+        // straight to the notification area.
+        _share = new DockShare(AppSettings.Current.ShareDockWhileClosed, MainWindowName);
+        _share.Changed += WakeQuietly;
         _worker = new Thread(Run) { IsBackground = true, Name = "headset" };
         _worker.Start();
     }
+
+    /// <summary>Whether the dock is let go while no window is open; see <see cref="DockShare"/>.</summary>
+    private readonly DockShare _share;
+
+    /// <summary>Wakes the headset thread while it waits between short checks: work was queued, or a window opened.</summary>
+    private readonly AutoResetEvent _wake = new(false);
+
+    /// <summary>The name the main window has for <see cref="WindowOpen"/>.</summary>
+    public const string MainWindowName = "main";
+
+    /// <summary>The name the mini panel has for <see cref="WindowOpen"/>.</summary>
+    public const string MiniPanelName = "mini";
+
+    /// <summary>Gets or sets whether Turt lets go of the dock while no window is open; see <see cref="DockShare"/>.</summary>
+    public bool ShareDock
+    {
+        get => _share.Enabled;
+        set
+        {
+            AppSettings.Update(settings => settings.ShareDockWhileClosed = value);
+            AppLog.Write(value
+                ? "headset: the dock is let go while no window is open"
+                : "headset: the dock is held all the time");
+            _share.Enabled = value;
+        }
+    }
+
+    /// <summary>Says that a window opened or closed. Hidden to the notification area counts as closed; minimised does not.</summary>
+    /// <param name="window"><see cref="MainWindowName"/> or <see cref="MiniPanelName"/>.</param>
+    /// <param name="open">Whether it is open now.</param>
+    public void WindowOpen(string window, bool open) => _share.Window(window, open);
 
     /// <summary>Something in the value store moved. Raised on the UI thread.</summary>
     public event Action? Changed;
@@ -502,6 +538,7 @@ public sealed class HeadsetService : IDisposable
             TaskCreationOptions.RunContinuationsAsynchronously);
         try { _jobs.Add(new Job(client => work(client), done)); }
         catch (Exception ex) { done.TrySetException(ex); }
+        WakeQuietly();
         return Unwrap<T>(done.Task);
     }
 
@@ -520,7 +557,15 @@ public sealed class HeadsetService : IDisposable
         var done = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
         try { _jobs.Add(new Job(_ => null, done)); }
         catch (InvalidOperationException) { return true; }
+        WakeQuietly();
         return ((IAsyncResult)done.Task).AsyncWaitHandle.WaitOne(wait);
+    }
+
+    /// <summary>Wakes the headset thread, if it waits between short checks.</summary>
+    private void WakeQuietly()
+    {
+        try { _wake.Set(); }
+        catch (ObjectDisposedException) { }
     }
 
     /// <summary>A full re-read of every settings category. Around 1.2 seconds.</summary>
@@ -682,6 +727,96 @@ public sealed class HeadsetService : IDisposable
         bool elsewhere = false;
         var watchAnswers = new HashSet<string>(StringComparer.Ordinal);
 
+        // Sharing the dock; see DockShare. Whether it is let go now, when the
+        // next short check is due, the device that answered last, and how many
+        // more times a reopen may find nothing before that counts: a window
+        // opening must not change the link on its own.
+        bool shared = false;
+        long nextCheck = 0;
+        ushort? answeredOn = null;
+        int returning = 0;
+
+        // Which transmitter the headset selected, from its slots.
+        void ReadSlots(HeadsetClient on, string adapter)
+        {
+            var held = Carrying(on);
+            carrying = held?.Name ?? adapter;
+            product = held?.Product ?? on.ProductId.ToString("X4", CultureInfo.InvariantCulture);
+            elsewhere = held is not null && !held.Value.Here;
+        }
+
+        // One turn while the dock is let go: wait for the next check, or make it.
+        void Shared()
+        {
+            if (!shared)
+            {
+                // Finish what was asked of the headset before letting go, so a
+                // write in progress is never cut off. Nothing about the link is
+                // said: the headset is as it was a moment ago.
+                if (client is not null)
+                    while (_jobs.TryTake(out var job)) Serve(job, client);
+                bool answering = client is not null && primed && _link.Status.Link == Link.Connected;
+                answeredOn = client?.ProductId ?? answeredOn;
+                LetGo(ref client);
+                primed = false;
+                shared = true;
+                _share.Start(answering);
+                nextCheck = Stopwatch.GetTimestamp() + Ticks(answering ? DockShare.CheckEvery : TimeSpan.Zero);
+                AppLog.Write("headset: no window is open, so Turt lets go of the dock and checks on the headset every "
+                    + $"{DockShare.CheckEvery.TotalSeconds:0} s");
+            }
+
+            long now = Stopwatch.GetTimestamp();
+            if (now < nextCheck && _jobs.Count == 0)
+            {
+                WaitHandle.WaitAny([_stopping.Token.WaitHandle, _wake],
+                    TimeSpan.FromSeconds((nextCheck - now) / (double)Stopwatch.Frequency));
+                return;
+            }
+
+            bool comingBack = _link.Status.Link != Link.Connected;
+            ushort? before = answeredOn;
+            var check = DockShare.Check(_devices, id => HeadsetModels.Of(id) is { Writable: true },
+                answeredOn, _askLast, opened =>
+                {
+                    Adopt(opened, check: true);
+                    // The slots cost four round trips, so they are read only
+                    // when the headset comes back or answers somewhere new.
+                    if (comingBack || opened.ProductId != before)
+                        ReadSlots(opened, AdapterName(LinkTracker.RouteOf(opened.ProductId)));
+                    while (_jobs.TryTake(out var job)) Serve(job, opened);
+                }, TellQuiet);
+            _askLast = null;
+
+            if (check.Product is ushort answered)
+            {
+                answeredOn = answered;
+                _toldQuiet.Clear();
+                Merge(check.Values, authoritative: false);
+            }
+            switch (_share.Took(check.Answered))
+            {
+                case DockVerdict.Answering:
+                    var route = LinkTracker.RouteOf(check.Product!.Value);
+                    string adapter = AdapterName(route);
+                    Publish(_link.Answering(elsewhere, route, adapter, carrying, product));
+                    Publish(_link.Cable(elsewhere, route, adapter, carrying, product));
+                    break;
+                case DockVerdict.Off:
+                    AppLog.Write($"headset: no answer to {DockShare.MissLimit} short checks in a row, so it reads as not connected");
+                    Forget();
+                    Unreachable();
+                    break;
+                default:
+                    // Work that asked for the headset fails at once, as it
+                    // does whenever nothing answers for it.
+                    FailWaiting(Strings.Get("Headset_LostContact"));
+                    break;
+            }
+            Publish(_link.Refresh());
+            nextCheck = Stopwatch.GetTimestamp() + Ticks(_share.Wait);
+        }
+
         // Silence is a reason to look again, not to keep asking the same
         // device. A headset switched off on the Charging Dock can come back
         // on the USB Transmitter, and asking only the dock leaves the app on
@@ -699,15 +834,38 @@ public sealed class HeadsetService : IDisposable
         {
             try
             {
+                if (_share.Sharing)
+                {
+                    Shared();
+                    continue;
+                }
+                if (shared)
+                {
+                    shared = false;
+                    // A headset that answered the last check is given the same
+                    // misses as a check before it counts as gone: the other
+                    // program can have its reply.
+                    returning = _link.Status.Link == Link.Connected ? DockShare.MissLimit - 1 : 0;
+                    AppLog.Write("headset: a window is open, so Turt holds the dock again and reads everything");
+                }
+
                 if (client is null)
                 {
                     // Announced only on the way down from a working link.
                     // Announcing it on every retry flickers the header between
                     // "Connecting" and whatever is actually wrong, three
                     // seconds apart, so the real state is never on screen
-                    // long enough to read.
-                    Publish(_link.Reconnecting());
+                    // long enough to read. Not on the way back from sharing
+                    // the dock, which closed it with the headset still there.
+                    if (returning == 0) Publish(_link.Reconnecting());
                     client = Open(out int present, out bool heard);
+                    if (client is null && returning > 0)
+                    {
+                        returning--;
+                        _stopping.Token.WaitHandle.WaitOne(DockShare.AfterMiss);
+                        continue;
+                    }
+                    returning = 0;
                     if (client is null)
                     {
                         Forget();
@@ -1106,8 +1264,7 @@ public sealed class HeadsetService : IDisposable
             denied |= ex is AccessDeniedException;
             spoke |= ex is InvalidDataException;
             if (ex is TimeoutException) silent.Add(device);
-            if (ex is InvalidDataException or TimeoutException && !_toldQuiet.Add(ex.GetType())) return;
-            NoteFault($"asking {device}", ex);
+            TellQuiet(device, ex);
         }, _askedBefore ? null : FirstAsk);
         heard = spoke;
         _askedBefore = true;
@@ -1124,17 +1281,7 @@ public sealed class HeadsetService : IDisposable
         {
             _toldQuiet.Clear();
             _channelStopped = false;
-            client.Wrote += attempt => Wrote?.Invoke(attempt);
-            Model = HeadsetModels.Of(client.ProductId);
-            if (client.Name != DeviceName)
-                AppLog.Write(client.Name.Length > 0
-                    ? $"headset: its firmware calls it {client.Name}"
-                    : $"headset: {client.Device} gives no name, so the model's is shown");
-            DeviceName = client.Name;
-            _readOnly = !client.AllowWrites;
-            _refused.Clear();
-            if (_readOnly)
-                AppLog.Write($"headset: {Model?.Name ?? "one Neap doesn't know"}, whose settings Neap only reads for now");
+            Adopt(client);
         }
 
         // Said only when nothing could be opened: one transmitter that will
@@ -1143,6 +1290,37 @@ public sealed class HeadsetService : IDisposable
         SetTransmitterStopped(stopped);
         return client;
     }
+
+    /// <summary>Takes a client that answered as the one to talk through: its model, its name, and whether Neap may change its settings.</summary>
+    private void Adopt(HeadsetClient client, bool check = false)
+    {
+        client.Wrote += attempt => Wrote?.Invoke(attempt);
+        var model = HeadsetModels.Of(client.ProductId);
+        bool readOnly = !client.AllowWrites;
+        bool same = model == Model && readOnly == _readOnly;
+        Model = model;
+        if (client.Name != DeviceName)
+            AppLog.Write(client.Name.Length > 0
+                ? $"headset: its firmware calls it {client.Name}"
+                : $"headset: {client.Device} gives no name, so the model's is shown");
+        DeviceName = client.Name;
+        _readOnly = readOnly;
+        // A short check opens the same device every few seconds; what it is
+        // is said once, not at each check.
+        if (same && check) return;
+        _refused.Clear();
+        if (_readOnly)
+            AppLog.Write($"headset: {Model?.Name ?? "one Neap doesn't know"}, whose settings Neap only reads for now");
+    }
+
+    /// <summary>Says why a device could not be asked: a silence or a wrong answer once until the headset answers, anything else once per fault.</summary>
+    private void TellQuiet(string device, Exception ex)
+    {
+        if (ex is InvalidDataException or TimeoutException && !_toldQuiet.Add(ex.GetType())) return;
+        NoteFault($"asking {device}", ex);
+    }
+
+    private static long Ticks(TimeSpan span) => (long)(span.TotalSeconds * Stopwatch.Frequency);
 
     /// <summary>Restarts each silent transmitter that is due a restart, reading it as it comes back; see <see cref="SilentRestarts"/>.</summary>
     /// <remarks>
@@ -1482,6 +1660,7 @@ public sealed class HeadsetService : IDisposable
         if (!_worker.Join(TimeSpan.FromSeconds(2))) return;
         _stopping.Dispose();
         _jobs.Dispose();
+        _wake.Dispose();
     }
 }
 

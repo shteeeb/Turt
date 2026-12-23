@@ -9,6 +9,17 @@ Each change a person could notice gets a line under **Unreleased**, in the
 section it belongs to. At a release, Unreleased takes the version number
 and date.
 
+## Unreleased
+
+### Added
+
+- **Share the dock while the window is closed.** A new setting, off by
+  default, lets other programs such as a battery monitor read the headset
+  while no Turt window is open. Turt then checks the headset every 5 seconds,
+  and the automatic device switch still follows it, some seconds later. The
+  chat wheel mix, the noise control on the Mode button and the microphone
+  mute that follows the headset stop until a window opens.
+
 ## 0.3.1 — 2026-10-25
 
 Brings in Neap 0.3.0. Turt's mini panel stays as it was, with its dial,

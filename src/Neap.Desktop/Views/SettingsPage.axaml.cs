@@ -43,6 +43,7 @@ public partial class SettingsPage : UserControl
 
         MiniCard.IsVisible = TrayAvailability.Exists;
         TrayIconCard.IsVisible = TrayAvailability.Exists;
+        ShareDockCard.IsVisible = TrayAvailability.Exists;
         SoundDevices.IsVisible = SoundFollowsHeadset.Supported;
         LookCard.IsVisible = TrayAvailability.Exists;
         Advanced.IsVisible = Core.Firmware.FirmwareEdit.Released;
@@ -52,6 +53,7 @@ public partial class SettingsPage : UserControl
         FirmwareSwitch.IsChecked = AppSettings.Current.ShowFirmwareEdits;
         PaintTrayIcon();
         SoundFollows.IsChecked = AppServices.SoundFollow.Enabled;
+        ShareDockSwitch.IsChecked = AppServices.Headset.ShareDock;
         (AppSettings.Current.MiniPanelLook == PanelLook.FrostyGlass ? LookFrosty : LookStandard).IsChecked = true;
         (AppSettings.Current.Theme switch { ThemeChoice.Light => ThemeLight, ThemeChoice.Dark => ThemeDark, _ => ThemeSystem }).IsChecked = true;
         StartWhenSignedIn.IsChecked = Startup.Enabled;
@@ -82,6 +84,10 @@ public partial class SettingsPage : UserControl
         };
 
         TrayIconChoice.SelectionChanged += (_, _) => ChooseTrayIcon();
+        ShareDockSwitch.IsCheckedChanged += (_, _) =>
+        {
+            if (!_painting) AppServices.Headset.ShareDock = ShareDockSwitch.IsChecked == true;
+        };
         SoundFollows.IsCheckedChanged += (_, _) =>
         {
             if (_painting) return;

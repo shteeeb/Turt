@@ -147,6 +147,13 @@
                         <ComboBoxItem loc:Uid.Value="Settings_TrayIconHeadsetPercentage" />
                     </ComboBox>
                 </c:SettingsCard>
+                <!-- Only the icon keeps the app running with no window open, so it is left out where there is no icon. -->
+                <c:SettingsCard
+                    x:Name="ShareDockCard"
+                    loc:Uid.Value="Settings_ShareDock"
+                    Icon="{StaticResource IconCharging}">
+                    <ToggleSwitch x:Name="ShareDockSwitch" />
+                </c:SettingsCard>
             </StackPanel>
 
             <!-- Left out where the system does not let the app choose its defaults. -->

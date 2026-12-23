@@ -472,6 +472,12 @@
   <data name="Settings_TrayIcon.Description" xml:space="preserve">
     <value>Shows the headset's battery, orange from 25% and red from 15%. The headset styles also show when it is disconnected.</value>
   </data>
+  <data name="Settings_ShareDock.Header" xml:space="preserve">
+    <value>Share the dock while the window is closed</value>
+  </data>
+  <data name="Settings_ShareDock.Description" xml:space="preserve">
+    <value>Lets other programs, such as a battery monitor, read the headset while no window is open. Turt then checks the headset every 5 seconds. These stop until you open a window: the chat wheel mix, the noise control on the Mode button, and the microphone mute that follows the headset. The automatic device switch can be some seconds later.</value>
+  </data>
   <data name="Settings_TrayIconChoice.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>What the system tray icon shows</value>
   </data>

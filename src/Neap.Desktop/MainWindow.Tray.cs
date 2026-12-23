@@ -125,8 +125,10 @@ public partial class MainWindow : IDisposable
         {
             _miniClosedAt = panel.ClosedAt;
             _mini = null;
+            AppServices.Headset.WindowOpen(HeadsetService.MiniPanelName, false);
         };
         _mini = panel;
+        AppServices.Headset.WindowOpen(HeadsetService.MiniPanelName, true);
         panel.Show();
         panel.Activate();
     }
@@ -327,6 +329,7 @@ public partial class MainWindow : IDisposable
         Remember();
         Hide();
         Body.Content = null;
+        AppServices.Headset.WindowOpen(HeadsetService.MainWindowName, false);
 
         // Hand back what the pages used, and again every minute while hidden;
         // see WorkingSet. Only Windows has a resident size to trim.
@@ -345,6 +348,7 @@ public partial class MainWindow : IDisposable
         AppLog.Write("window: opened from the notification area");
         _trimming?.Dispose();
         _trimming = null;
+        AppServices.Headset.WindowOpen(HeadsetService.MainWindowName, true);
         if (Body.Content is null) ShowCurrentPage();
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;

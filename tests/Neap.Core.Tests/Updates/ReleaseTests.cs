@@ -175,7 +175,7 @@ public class ReleaseTests
     public void ARepositoryNameInADifferentCaseIsStillNeaps()
     {
         // GitHub treats the two as the same repository.
-        Assert.Equal(new Version(0, 3, 0), Release.Parse(Json(repository: "Steeben/turt")).Version);
+        Assert.Equal(new Version(0, 3, 0), Release.Parse(Json(repository: "Shteeeb/turt")).Version);
     }
 
     [Fact]

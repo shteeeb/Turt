@@ -226,14 +226,7 @@ public sealed class HidrawTransport : IHidTransport
     public static bool? AskLinked(HidDeviceInfo device, TimeSpan wait)
     {
         using var hid = new HidrawTransport(device);
-        hid.SendOutput(LinkInquiry.Frame);
-        long until = Environment.TickCount64 + (long)wait.TotalMilliseconds;
-        while (Environment.TickCount64 < until)
-        {
-            if (LinkInquiry.Linked(hid.GetInput()) is { } linked) return linked;
-            Thread.Sleep(4);
-        }
-        return null;
+        return LinkInquiry.Ask(hid, wait);
     }
 
     // -- restarting ----------------------------------------------------------

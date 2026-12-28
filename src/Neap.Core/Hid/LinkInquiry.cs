@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Neap.Core.Protocol;
 
 namespace Neap.Core.Hid;
@@ -34,5 +35,21 @@ public static class LinkInquiry
     {
         var payload = Frames.CommandReply(report, CommandId);
         return payload.Length == 1 ? payload[0] switch { 1 => true, 0 => false, _ => null } : null;
+    }
+
+    /// <summary>Asks an open transmitter whether the headset is linked to it.</summary>
+    /// <remarks>Reads stop at the reply, so a program sharing the transmitter loses as little as possible.</remarks>
+    /// <returns>Its answer, or null when it gave none in time.</returns>
+    /// <exception cref="TransportException">The transmitter could not be written or read.</exception>
+    public static bool? Ask(IHidTransport transmitter, TimeSpan wait)
+    {
+        transmitter.SendOutput(Frame);
+        var clock = Stopwatch.StartNew();
+        while (clock.Elapsed < wait)
+        {
+            if (Linked(transmitter.GetInput()) is { } linked) return linked;
+            Thread.Sleep(4);
+        }
+        return null;
     }
 }

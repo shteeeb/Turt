@@ -98,7 +98,7 @@ system tried with a real headset.
 | Voice prompt volume | Listed; mobile app only since June 2026 | Yes | Has | Confirmed | Confirmed | `0x2D0` | Swarm II's desktop app has had it switched off since 1.0.0.47. |
 | Dock light brightness, two lights | Listed | Yes | Has | Confirmed | Confirmed | `0x401`, `0x402` | — |
 | Firmware updates | Listed | Yes, but Turt leaves updates to Swarm II | Not planned | — | — | — | Turt never updates the firmware. |
-| Transmitter's status ring: dark while the headset is off, and the mute light | Not listed | Yes, by a firmware edit | Has, on Windows | Confirmed by Neap on a Charging Dock for the dark ring; untried by Turt. The mute light is untried by Turt | Not offered | Flash `0x08203000` and `0x08204000` on firmware 4.107.703.0, read over RACE `0x0201` | Apply and remove the dark ring edit on the owner's dock. |
+| Transmitter's status ring: dark while the headset is off, and the mute light | Not listed | Yes, by a firmware edit | Has, on Windows | Confirmed on a Charging Dock for the dark ring. The mute light is written and read back; how it looks is unconfirmed | Not offered | Flash `0x08203000` and `0x08204000` on firmware 4.107.703.0, read over RACE `0x0201` | Apply and remove the dark ring edit on the owner's dock. |
 
 ### Swarm II's own settings
 
@@ -151,6 +151,14 @@ system tried with a real headset.
 Newest first. [FINDINGS.md](../../FINDINGS.md) has every key and how each
 was confirmed.
 
+- 2026-12-28 — Owner's Charging Dock (`2287`): Turt wrote the dark ring and
+  mute light edits in one session and read both sections back as written. The
+  owner sees the ring go dark when the headset disconnects, and light again
+  soon after it is switched on.
+- 2026-12-28 — The same dock, on Windows, answers the link question (RACE
+  `0x9931`) that it is linked, in 6 ms at the median and 13 at most over 22
+  answers. Eight more went unanswered while Turt read the dock at the same
+  time. Not yet seen: its answer with the headset off.
 - 2026-12-28 — The transmitter's two firmware edits brought in from Neap
   0.6.1, whose author wrote the dark ring edit to a Charging Dock (`229B`),
   read it back byte for byte and saw the ring stay dark (Neap's tracker, 27

@@ -195,6 +195,40 @@ public class DockShareTests
     }
 
     [Fact]
+    public void OneMissIsEnoughWhenTheTransmitterSaysTheHeadsetIsNotLinked()
+    {
+        _share.Start(answering: true);
+
+        Assert.Equal(DockVerdict.Off, _share.Took(false, unlinked: true));
+        Assert.Equal(DockShare.CheckEvery, _share.Wait);
+
+        // Off is said once.
+        Assert.Equal(DockVerdict.Missed, _share.Took(false, unlinked: true));
+        Assert.Equal(DockVerdict.Answering, _share.Took(true));
+    }
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(null, true, false)]
+    [InlineData(null, false, false)]
+    public void OnlyALinkAnswerThatDiffersBringsTheCheckForward(bool? linked, bool connected, bool now) =>
+        Assert.Equal(now, DockShare.CheckNow(linked, connected));
+
+    [Fact]
+    public void TheTransmitterSaysWhetherTheHeadsetIsLinkedEvenWithItOff()
+    {
+        using var dock = _headset.Open();
+        Assert.True(LinkInquiry.Ask(dock, DockShare.LinkWindow));
+
+        _headset.On = false;
+        Assert.False(LinkInquiry.Ask(dock, DockShare.LinkWindow));
+        Assert.Empty(_headset.Refusals);
+    }
+
+    [Fact]
     public void AHeadsetAlreadyOffWhenSharingStartsIsCheckedSlowlyAndNotSaidOffAgain()
     {
         _share.Start(answering: false);

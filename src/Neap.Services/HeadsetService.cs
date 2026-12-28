@@ -734,8 +734,11 @@ public sealed class HeadsetService : IDisposable
         // more times a reopen may find nothing before that counts: a window
         // opening must not change the link on its own.
         bool shared = false;
-        long nextCheck = 0;
+        long nextCheck = 0, nextAsk = 0;
+        HidDeviceInfo? transmitter = null;
         ushort? answeredOn = null;
+        // The link answer the log last said, so a check that finds nothing is not said again.
+        bool? toldLinked = null;
         int returning = 0;
 
         // Which transmitter the headset selected, from its slots.
@@ -763,20 +766,36 @@ public sealed class HeadsetService : IDisposable
                 primed = false;
                 shared = true;
                 _share.Start(answering);
+                transmitter = HeadsetClient.OneTransmitter(_devices);
                 nextCheck = Stopwatch.GetTimestamp() + Ticks(answering ? DockShare.CheckEvery : TimeSpan.Zero);
                 AppLog.Write("headset: no window is open, so Turt lets go of the dock and checks on the headset every "
                     + $"{DockShare.CheckEvery.TotalSeconds:0} s");
             }
 
             long now = Stopwatch.GetTimestamp();
+            bool comingBack = _link.Status.Link != Link.Connected;
+            bool? linked = null;
             if (now < nextCheck && _jobs.Count == 0)
             {
-                WaitHandle.WaitAny([_stopping.Token.WaitHandle, _wake],
-                    TimeSpan.FromSeconds((nextCheck - now) / (double)Stopwatch.Frequency));
-                return;
+                // Not while the headset answers over its cable: the transmitter then has nothing to say about it.
+                bool ask = transmitter is { } device && (comingBack || device.ProductId == answeredOn);
+                if (ask && now >= nextAsk)
+                {
+                    linked = AskLinked(ref transmitter);
+                    nextAsk = Stopwatch.GetTimestamp() + Ticks(comingBack ? DockShare.AskEveryWhileOff : DockShare.AskEvery);
+                }
+                if (!DockShare.CheckNow(linked, !comingBack))
+                {
+                    long until = !ask || transmitter is null ? nextCheck : Math.Min(nextCheck, nextAsk);
+                    WaitHandle.WaitAny([_stopping.Token.WaitHandle, _wake],
+                        TimeSpan.FromSeconds(Math.Max(0, until - Stopwatch.GetTimestamp()) / (double)Stopwatch.Frequency));
+                    return;
+                }
+                if (linked != toldLinked)
+                    AppLog.Write($"headset: the transmitter says the headset is {(linked == true ? "linked" : "no longer linked")}, so it is checked now");
+                toldLinked = linked;
             }
 
-            bool comingBack = _link.Status.Link != Link.Connected;
             ushort? before = answeredOn;
             var check = DockShare.Check(_devices, id => HeadsetModels.Of(id) is { Writable: true },
                 answeredOn, _askLast, opened =>
@@ -796,16 +815,22 @@ public sealed class HeadsetService : IDisposable
                 _toldQuiet.Clear();
                 Merge(check.Values, authoritative: false);
             }
-            switch (_share.Took(check.Answered))
+            // Asked again after a check with no answer, so a moment's break in the radio link moves nothing.
+            bool unlinked = !check.Answered && linked == false && AskLinked(ref transmitter) == false;
+            switch (_share.Took(check.Answered, unlinked))
             {
                 case DockVerdict.Answering:
+                    if (comingBack) toldLinked = true;
                     var route = LinkTracker.RouteOf(check.Product!.Value);
                     string adapter = AdapterName(route);
                     Publish(_link.Answering(elsewhere, route, adapter, carrying, product));
                     Publish(_link.Cable(elsewhere, route, adapter, carrying, product));
                     break;
                 case DockVerdict.Off:
-                    AppLog.Write($"headset: no answer to {DockShare.MissLimit} short checks in a row, so it reads as not connected");
+                    toldLinked = false;
+                    AppLog.Write(unlinked
+                        ? "headset: no answer, and the transmitter says it is not linked, so it reads as not connected"
+                        : $"headset: no answer to {DockShare.MissLimit} short checks in a row, so it reads as not connected");
                     Forget();
                     Unreachable();
                     break;
@@ -817,6 +842,11 @@ public sealed class HeadsetService : IDisposable
             }
             Publish(_link.Refresh());
             nextCheck = Stopwatch.GetTimestamp() + Ticks(_share.Wait);
+            // A connected headset that missed a check may have just gone, so the transmitter is asked at once.
+            nextAsk = Stopwatch.GetTimestamp() + Ticks(_link.Status.Link != Link.Connected ? DockShare.AskEveryWhileOff
+                : check.Answered ? DockShare.AskEvery : TimeSpan.Zero);
+            // Looked for only at a check: listing the devices asks every one on the PC.
+            transmitter = HeadsetClient.OneTransmitter(_devices);
         }
 
         // Silence is a reason to look again, not to keep asking the same
@@ -1081,6 +1111,23 @@ public sealed class HeadsetService : IDisposable
         }
 
         client?.Dispose();
+    }
+
+    /// <summary>Asks the transmitter whether the headset is linked to it, and forgets a transmitter that cannot be asked until the next check finds it again.</summary>
+    private bool? AskLinked(ref HidDeviceInfo? transmitter)
+    {
+        if (transmitter is not { } device) return null;
+        try
+        {
+            using var open = _devices.Open(device);
+            return LinkInquiry.Ask(open, DockShare.LinkWindow);
+        }
+        catch (TransportException ex)
+        {
+            NoteFault($"asking {device.Path} the link question", ex);
+            transmitter = null;
+            return null;
+        }
     }
 
     private string _lastFault = "";

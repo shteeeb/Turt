@@ -42,6 +42,13 @@ public sealed record DockCheck(ushort? Product, IReadOnlyDictionary<string, Json
 /// <see cref="MissLimit"/> misses in a row mean that the headset is off.
 /// </para>
 /// <para>
+/// Between checks the transmitter is asked whether the headset is linked to
+/// it (<see cref="LinkInquiry"/>), which it answers itself in a few
+/// milliseconds. An answer that differs from what is known brings the next
+/// check forward, so the sound devices move soon after a switch-on or a
+/// switch-off. The answer alone never changes the link: a check does.
+/// </para>
+/// <para>
 /// This class only decides. The headset service does the talking. Start and
 /// end of sharing say nothing about the link: only a check does.
 /// </para>
@@ -53,6 +60,16 @@ public sealed class DockShare
 
     /// <summary>How long after a miss to check again.</summary>
     public static readonly TimeSpan AfterMiss = TimeSpan.FromSeconds(2);
+
+    /// <summary>How long between two link questions while the headset answers.</summary>
+    /// <remarks>Each one can take a report from another program that uses the dock, so they are not asked faster.</remarks>
+    public static readonly TimeSpan AskEvery = TimeSpan.FromSeconds(1);
+
+    /// <summary>How long between two link questions while the headset is off, when no other program gets replies to lose.</summary>
+    public static readonly TimeSpan AskEveryWhileOff = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>How long the transmitter is given to answer the link question. It took 13 ms at most on a Charging Dock.</summary>
+    public static readonly TimeSpan LinkWindow = TimeSpan.FromMilliseconds(100);
 
     /// <summary>How many misses in a row mean that the headset is off.</summary>
     public const int MissLimit = 3;
@@ -118,9 +135,15 @@ public sealed class DockShare
     /// <remarks>A headset that was not answering is checked at the slow pace from the start.</remarks>
     public void Start(bool answering) => _misses = answering ? 0 : MissLimit;
 
+    /// <summary>Whether the transmitter's answer to the link question calls for a check now.</summary>
+    /// <param name="linked">Its answer, or null when it gave none.</param>
+    /// <param name="connected">Whether the headset is known as connected.</param>
+    public static bool CheckNow(bool? linked, bool connected) => linked is { } answer && answer != connected;
+
     /// <summary>What a check means.</summary>
     /// <param name="answered">Whether the headset answered it.</param>
-    public DockVerdict Took(bool answered)
+    /// <param name="unlinked">Whether the only transmitter said, before the check and after it, that no headset is linked to it. One miss is then enough.</param>
+    public DockVerdict Took(bool answered, bool unlinked = false)
     {
         if (answered)
         {
@@ -128,6 +151,7 @@ public sealed class DockShare
             return DockVerdict.Answering;
         }
         if (_misses > MissLimit) return DockVerdict.Missed;
+        if (unlinked && _misses < MissLimit) _misses = MissLimit - 1;
         return ++_misses == MissLimit ? DockVerdict.Off : DockVerdict.Missed;
     }
 

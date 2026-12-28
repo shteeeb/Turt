@@ -180,12 +180,16 @@ public sealed class HeadsetClient : IDisposable
 
     /// <summary>A client that only reads, for the one transmitter plugged in, whether or not a headset answers through it; null unless there is exactly one.</summary>
     /// <remarks>A transmitter answers reads of its own flash with the headset off, when <see cref="Behind"/> finds nothing.</remarks>
-    public static HeadsetClient? TransmitterAlone(IDeviceSource devices)
+    public static HeadsetClient? TransmitterAlone(IDeviceSource devices) =>
+        OneTransmitter(devices) is { } device ? new HeadsetClient(allowWrites: false, devices.Open(device), ownsTransport: true) : null;
+
+    /// <summary>The one transmitter plugged in; null when there is none, or more than one.</summary>
+    public static HidDeviceInfo? OneTransmitter(IDeviceSource devices)
     {
         var here = devices.Candidates()
             .Where(device => Transmitters.PieceOf(device.ProductId) is Transmitters.Piece.Dock or Transmitters.Piece.Transmitter)
             .ToList();
-        return here.Count == 1 ? new HeadsetClient(allowWrites: false, devices.Open(here[0]), ownsTransport: true) : null;
+        return here.Count == 1 ? here[0] : null;
     }
 
     public string Device => _transport.Describe();

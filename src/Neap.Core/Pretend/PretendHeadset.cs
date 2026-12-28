@@ -361,6 +361,8 @@ public sealed class PretendHeadset : IDeviceSource
                 ReplyFlash(frame);
             else if (IsTransmitterFlashRead(frame))
                 ReplyTransmitterFlash(frame);
+            else if (frame.AsSpan().SequenceEqual(LinkInquiry.Frame))
+                ReplyLinked();
             else if (_atlas && IsLightRead(frame))
                 ReplyLight();
             else if (_atlas && IsInputsRead(frame))
@@ -499,6 +501,15 @@ public sealed class PretendHeadset : IDeviceSource
         if (_atlas || _product != DockProduct) return;
         int address = BinaryPrimitives.ReadInt32LittleEndian(frame.AsSpan(10, 4));
         Fragment(FlashRead.TransmitterReply(address, Flash.Word(address)));
+    }
+
+    /// <summary>Queues the transmitter's answer to whether the headset is linked to it.</summary>
+    /// <remarks>The transmitter answers itself even while the headset is off.</remarks>
+    private void ReplyLinked()
+    {
+        if (_product == HeadsetProduct) return;
+        Fragment([Frames.RaceStart, Frames.RaceReply, 3, 0,
+            LinkInquiry.CommandId & 0xFF, LinkInquiry.CommandId >> 8, (byte)(_on ? 1 : 0)]);
     }
 
     // -- the transmitter's light (a RACE command the transmitter answers) -----

@@ -1,5 +1,21 @@
 # Decisions
 
+## 2026-12-28 — While the dock is shared, the dock itself is asked whether the headset is linked
+
+- **Options:** check the headset more often; add a signal to the dock's
+  firmware; ask the dock its link question between checks.
+- **Chosen:** the link question (RACE `0x9931`), each second while the headset
+  is on and each 0.3 seconds while it is off. An answer that differs from what
+  is known brings the full check forward. The headset reads as off after one
+  miss when the dock says before and after it that nothing is linked.
+- **Why:** a switch-on took up to 5 seconds to notice and a switch-off up to
+  about 12. A Charging Dock answers the question itself, in 6 ms and 13 at
+  most, on any firmware. A full check takes longer and takes more replies
+  from the other program sharing the dock.
+- **Not yet known:** how soon a real dock's answer changes after a switch-off.
+- **Revisit if:** another program sharing the dock misses readings, or the
+  sound moves to the speakers during a short break in the radio link.
+
 ## 2026-12-28 — The transmitter's firmware edits come in from Neap 0.6.1, the headset's do not
 
 - **Options:** merge Neap 0.6.1 whole; bring in its Firmware page with every
@@ -12,8 +28,8 @@
   Neap's later noise control, which reads the edit from the flash; Turt's
   follows a setting, so the two could disagree. A whole merge brings in much
   that was not asked for.
-- **Not yet tried by Turt on a real transmitter:** Neap's writer has written
-  one Charging Dock. Turt's copy has run only against the pretend one.
+- **Tried on a real dock:** the owner applied both edits to a Charging Dock
+  the same day. Both read back as written, and the ring goes dark.
 - **Changes:** "Firmware edits wait for a later release" (22 October).
 - **Revisit if:** Neap 0.6 is merged whole, or a write goes wrong.
 

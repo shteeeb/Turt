@@ -22,8 +22,9 @@ and date.
   can remove the edits. Both edits come from Neap 0.6.1.
 - **Share the dock while the window is closed.** A new setting, off by
   default, lets other programs such as a battery monitor read the headset
-  while no Turt window is open. Turt then checks the headset every 5 seconds,
-  and the automatic device switch still follows it, some seconds later. The
+  while no Turt window is open. The automatic device switch still follows the
+  headset: Turt asks the dock itself, about once a second, whether the headset
+  is linked, so the sound moves soon after you switch it on or off. The
   chat wheel mix, the noise control on the Mode button and the microphone
   mute that follows the headset stop until a window opens.
 

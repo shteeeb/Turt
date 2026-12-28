@@ -158,7 +158,10 @@ was confirmed.
 - 2026-12-28 — The same dock, on Windows, answers the link question (RACE
   `0x9931`) that it is linked, in 6 ms at the median and 13 at most over 22
   answers. Eight more went unanswered while Turt read the dock at the same
-  time. Not yet seen: its answer with the headset off.
+  time. Switched off and on once with the dock shared, its answer changed
+  both ways. The default output moved 1.1 seconds after the change to not
+  linked, and 1.3 seconds after the change to linked. The sound link (`0x230`)
+  still read 0 then, and 2 at the next check 5 seconds later.
 - 2026-12-28 — The transmitter's two firmware edits brought in from Neap
   0.6.1, whose author wrote the dark ring edit to a Charging Dock (`229B`),
   read it back byte for byte and saw the ring stay dark (Neap's tracker, 27

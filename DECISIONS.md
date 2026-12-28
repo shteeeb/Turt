@@ -12,7 +12,9 @@
   about 12. A Charging Dock answers the question itself, in 6 ms and 13 at
   most, on any firmware. A full check takes longer and takes more replies
   from the other program sharing the dock.
-- **Not yet known:** how soon a real dock's answer changes after a switch-off.
+- **Tried on a real dock:** once each way. The sound moved 1.1 seconds after
+  the dock said the headset was gone, and 1.3 seconds after it said it was
+  back. How long the dock takes to say so after the button is not measured.
 - **Revisit if:** another program sharing the dock misses readings, or the
   sound moves to the speakers during a short break in the radio link.
 

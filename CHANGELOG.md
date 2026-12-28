@@ -11,6 +11,16 @@ and date.
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-28
+
+The dock's status ring can stay dark while the headset is off, and other
+programs can read the headset while Turt's window is closed.
+
+### Updating
+
+Turt 0.3.1 and earlier can't find this update by themselves, so download it
+below and put it in place of the old one. Later updates are offered as usual.
+
 ### Added
 
 - **A dark status ring while the headset is off** (Windows, Stealth Pro II).

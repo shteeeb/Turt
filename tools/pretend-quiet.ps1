@@ -10,9 +10,10 @@ window it brings forward comes forward there. Its output goes to
 TestResults\pretend-quiet.txt, which this script follows until the check says
 it has finished.
 
-If an app built from this folder, the practice app or a real one, ever has a
-window on the person's own desktop, the run is stopped at once. Neap's own
-copy, started from anywhere else, is left alone.
+If an app built from this folder, the practice app or a real one, that opened
+during the run ever has a window on the person's own desktop, the run is
+stopped at once. A copy that was open before the run, or was started from
+anywhere else, is left alone.
 
 A check that sends keys cannot be run this way: keys go to the desktop the
 person is working on, whatever desktop the check runs on.
@@ -74,11 +75,15 @@ $log = Join-Path $root 'TestResults\pretend-quiet.txt'
 New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
 Remove-Item $log -ErrorAction SilentlyContinue
 
-# The copies of the app that this folder built, as opposed to the person's own copy.
+# Copies of the app open before the run are the person's, even when they were
+# built here: they are never watched or stopped.
+$earlier = @(Get-CimInstance Win32_Process -Filter "Name='Neap.Desktop.exe'" | ForEach-Object ProcessId)
+
+# The copies of the app that this folder built and the run started.
 function Get-BuiltApps {
     $built = Join-Path $root 'src'
     @(Get-CimInstance Win32_Process -Filter "Name='Neap.Desktop.exe'" |
-        Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($built, [StringComparison]::OrdinalIgnoreCase) })
+        Where-Object { $_.ProcessId -notin $earlier -and $_.ExecutablePath -and $_.ExecutablePath.StartsWith($built, [StringComparison]::OrdinalIgnoreCase) })
 }
 
 # Whether one of those has a window on the desktop this script runs on, which is the person's.
@@ -99,7 +104,7 @@ function Test-OnMyDesktop {
 
 function Stop-Run {
     $script = ($Run -split ' ')[0]
-    Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'powershell' -and $_.CommandLine -match [regex]::Escape($script) } |
+    Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'powershell' -and $_.ProcessId -ne $PID -and $_.CommandLine -match [regex]::Escape($script) } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
     Get-BuiltApps | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 }

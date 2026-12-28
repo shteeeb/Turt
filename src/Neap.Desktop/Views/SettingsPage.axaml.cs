@@ -46,7 +46,6 @@ public partial class SettingsPage : UserControl
         ShareDockCard.IsVisible = TrayAvailability.Exists;
         SoundDevices.IsVisible = SoundFollowsHeadset.Supported;
         LookCard.IsVisible = TrayAvailability.Exists;
-        Advanced.IsVisible = Core.Firmware.FirmwareEdit.Released;
 
         _painting = true;
         MiniPanelSwitch.IsChecked = AppSettings.Current.MiniPanel;
@@ -124,6 +123,7 @@ public partial class SettingsPage : UserControl
             AppSettings.Update(s => s.ShowFirmwareEdits = on);
             AppLog.Write(on ? "firmware edits: the Firmware page is in the menu" : "firmware edits: the Firmware page is out of the menu");
             (TopLevel.GetTopLevel(this) as MainWindow)?.FirmwareSettingChanged();
+            PaintAdvanced();
         };
 
         CheckForUpdates.IsCheckedChanged += (_, _) =>
@@ -176,9 +176,23 @@ public partial class SettingsPage : UserControl
         NeapCard.SizeChanged += (_, e) => OnCardSizeChanged(e.NewSize.Width);
     }
 
+    private void OnHeadsetStatus(Core.Connection.HeadsetStatus status) => PaintAdvanced();
+
+    /// <summary>Shows the Firmware edits switch where edits are offered, and says when edits stay on with the page hidden.</summary>
+    private void PaintAdvanced()
+    {
+        Advanced.IsVisible = AppServices.Firmware.Offered || Pretend.Active;
+        bool hiddenWithEdits = !AppSettings.Current.ShowFirmwareEdits && AppServices.Firmware.KnownInstalled.Count > 0;
+        FirmwareCard.Description = Strings.Get(hiddenWithEdits ? "Settings_FirmwareEditsStillOn" : "Settings_FirmwareEdits.Description");
+    }
+
     protected override void OnLoaded(RoutedEventArgs e)
     {
         base.OnLoaded(e);
+        // Followed while the page shows, as it is often opened before the headset connects.
+        AppServices.Headset.StatusChanged += OnHeadsetStatus;
+        AppServices.Firmware.Changed += PaintAdvanced;
+        PaintAdvanced();
         AppServices.Recorder.Changed += PaintRecording;
         PaintRecording();
         AppServices.Updates.Changed += PaintUpdates;
@@ -189,6 +203,8 @@ public partial class SettingsPage : UserControl
     protected override void OnUnloaded(RoutedEventArgs e)
     {
         base.OnUnloaded(e);
+        AppServices.Headset.StatusChanged -= OnHeadsetStatus;
+        AppServices.Firmware.Changed -= PaintAdvanced;
         AppServices.Recorder.Changed -= PaintRecording;
         AppServices.Updates.Changed -= PaintUpdates;
         _ticking.Stop();

@@ -48,7 +48,8 @@ public static class AppServices
         Headset = new HeadsetService(Devices, cabled: () => AudioRoute.Cable.Length > 0);
         Mix = new MixService(Headset);
         Noise = new NoiseService(Headset);
-        Firmware = new FirmwareEditService(Headset, Pretend.Firmware);
+        Firmware = new FirmwareEditService(Headset, Pretend.Active ? Pretend.Firmware : new BootRomFirmwareWriter(),
+            Pretend.Windows is { } pretendWindows ? pretendWindows.Programs : AutoSwitchService.RunningPrograms);
         Presets = new PresetService(Headset);
         Profiles = new ProfileService(Headset);
         AutoSwitch = Pretend.Windows is { } windows

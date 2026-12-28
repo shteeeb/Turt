@@ -97,7 +97,8 @@ system tried with a real headset.
 | Voice prompt for each transmitter (none, 1–4) | Listed | Unknown: not yet found | Missing | — | — | Unknown | Turtle Beach's article lists it under Charging Hub. Find where it's kept. |
 | Voice prompt volume | Listed; mobile app only since June 2026 | Yes | Has | Confirmed | Confirmed | `0x2D0` | Swarm II's desktop app has had it switched off since 1.0.0.47. |
 | Dock light brightness, two lights | Listed | Yes | Has | Confirmed | Confirmed | `0x401`, `0x402` | — |
-| Firmware updates | Listed | Yes, but Neap never writes firmware | Not planned | — | — | — | Neap never writes firmware. |
+| Firmware updates | Listed | Yes, but Turt leaves updates to Swarm II | Not planned | — | — | — | Turt never updates the firmware. |
+| Transmitter's status ring: dark while the headset is off, and the mute light | Not listed | Yes, by a firmware edit | Has, on Windows | Confirmed by Neap on a Charging Dock for the dark ring; untried by Turt. The mute light is untried by Turt | Not offered | Flash `0x08203000` and `0x08204000` on firmware 4.107.703.0, read over RACE `0x0201` | Apply and remove the dark ring edit on the owner's dock. |
 
 ### Swarm II's own settings
 
@@ -150,6 +151,12 @@ system tried with a real headset.
 Newest first. [FINDINGS.md](../../FINDINGS.md) has every key and how each
 was confirmed.
 
+- 2026-12-28 — The transmitter's two firmware edits brought in from Neap
+  0.6.1, whose author wrote the dark ring edit to a Charging Dock (`229B`),
+  read it back byte for byte and saw the ring stay dark (Neap's tracker, 27
+  December, GitHub issue 20). In Turt, tests and a practice run only.
+  Turt also reads the transmitter with the headset off, which Neap 0.6.1
+  does not: there, an edit made then ends as written but not checked.
 - 2026-10-22 — Owner's headset, edited firmware, Neap recording of one full
   Mode button cycle: four presses gave three reports, all `0x750`. The step
   from transparency to noise cancellation, which changes only `0x760`, sent

@@ -5,10 +5,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Neap.Core.Tests" />
+    <ProjectReference Include="..\Neap.Core\Neap.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Neap.Core\Neap.Core.csproj" />
+    <!-- The headset chip's download mode is a USB serial port; .NET reaches serial ports only through this package. -->
+    <PackageReference Include="System.IO.Ports" Version="11.0.1" />
   </ItemGroup>
 </Project>

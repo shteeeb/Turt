@@ -90,9 +90,6 @@ to GitHub, these become issues.
 - A session recording writes both outputs every second when two of the
   headset's outputs share a name. Whether Windows gives them the same name
   is not confirmed.
-- Before the firmware page is released: ticking an edit, or restoring a
-  backup, rebuilds the list and drops keyboard focus; and progress is drawn
-  from the writer's own thread, which a real writer would not allow.
 - Before the Atlas Air is released: unmuting from Neap before the headset's
   settings are read throws away the mic monitoring level kept from the mute,
   so monitoring stays at nothing.

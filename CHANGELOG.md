@@ -13,6 +13,13 @@ and date.
 
 ### Added
 
+- **A dark status ring while the headset is off** (Windows, Stealth Pro II).
+  Turn on Firmware edits in Settings to get the Firmware page, where the
+  Charging Dock or USB Transmitter can be changed to keep its status ring
+  dark instead of blinking when the headset is not connected. The same page
+  can change the pulsing red microphone mute light to steady red, steady
+  orange or off. Turt backs up the firmware first, checks each change, and
+  can remove the edits. Both edits come from Neap 0.6.1.
 - **Share the dock while the window is closed.** A new setting, off by
   default, lets other programs such as a battery monitor read the headset
   while no Turt window is open. Turt then checks the headset every 5 seconds,

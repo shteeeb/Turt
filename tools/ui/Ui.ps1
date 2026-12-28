@@ -382,3 +382,16 @@ function Test-Contrast($Bitmap, $Element, [string]$What, [double]$Needs = 4.5) {
     $ratio = Get-ContrastRatio $colours.Text $colours.Ground
     Check ($ratio -ge $Needs) ("{0}: contrast {1}:1 (needs {2}:1)" -f $What, $ratio, $Needs)
 }
+
+# A dialog or a popup is a window of its own, listed inside the main one or
+# beside it, so one is searched before the main window's own controls.
+function Find-Anywhere([string]$Name, $Type = [System.Windows.Automation.ControlType]::Button) {
+    $both = New-Object System.Windows.Automation.AndCondition((New-Condition NameProperty $Name), (New-Condition ControlTypeProperty $Type))
+    $windows = @($A::RootElement.FindAll($Scope::Children, (New-Condition ProcessIdProperty ([int]$script:Proc.Id)))) +
+        @($script:Window.FindAll($Scope::Descendants, (New-Condition ControlTypeProperty ([System.Windows.Automation.ControlType]::Window))))
+    $others = $windows | Where-Object { [IntPtr]$_.Current.NativeWindowHandle -ne $script:Handle }
+    foreach ($window in @($others) + @($script:Window)) {
+        $found = $window.FindAll($Scope::Descendants, $both) | Where-Object { -not $_.Current.IsOffscreen } | Select-Object -First 1
+        if ($found) { return $found }
+    }
+}

@@ -33,7 +33,7 @@ public sealed class NoiseService : IDisposable
         _noise = new NoiseControl(saved.NoiseBlocking)
         {
             Cycle = ModeButton.CycleOf(saved.ModeCyclesNoise, saved.ModeCycleSkipsOff),
-            HeadsetCycles = Core.Firmware.FirmwareEdit.Released && saved.HeadsetCyclesNoise,
+            HeadsetCycles = Core.Firmware.FirmwareEdit.HeadsetReleased && saved.HeadsetCyclesNoise,
         };
         _headset.Changed += OnChanged;
     }

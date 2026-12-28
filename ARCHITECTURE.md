@@ -90,6 +90,16 @@ the hardware goes through it, including the probe, which spent one session
 reading four empty transmitter slots off a headset that was sitting there
 connected.
 
+### Firmware edits
+
+`Firmware/FirmwareEdit.cs` holds the rules for SP2Tools' firmware edits: which
+fit the firmware on the chip, which sections of flash a set of ticked edits
+needs written, and in what order. `BootRom.cs` and `WriteProgram.cs` speak to
+the chip in its download mode, and `FirmwareEditService` runs a change: save,
+check, write, read back. It is the one part of Turt that writes anything but a
+setting, and the riskiest. Turt offers only the transmitter's edits; see
+`FirmwareEdit.HeadsetReleased`.
+
 ### Knowing what state the headset is in
 
 Nothing on the wire says "connected", so the state is assembled from what can

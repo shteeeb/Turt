@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Neap.Core.Audio;
 using Neap.Core.Connection;
+using Neap.Core.Firmware;
 using Neap.Core.Hid;
 using Neap.Core.Presets;
 using Neap.Core.Protocol;
@@ -116,9 +117,10 @@ public sealed class PretendHeadset : IDeviceSource
     /// and chat mix, its volume mirrored at 0x260 with 0x2a0 at 100, 0x290 at
     /// 1 on its transmitter, and 0x620 turning on and off with the mute.
     /// </param>
-    public PretendHeadset(bool atlas = false)
+    /// <param name="wired">Be reached over the headset's own cable, not through a dock.</param>
+    public PretendHeadset(bool atlas = false, bool wired = false)
     {
-        _product = atlas ? AtlasTransmitterProduct : DockProduct;
+        _product = atlas ? AtlasTransmitterProduct : wired ? HeadsetProduct : DockProduct;
         _values = Defaults();
         _game[0] = new Preset(PresetStore.FirstCustomId, "Night Raid",
             new[] { 30, 20, 0, -10, 0, 10, 30, 40, 30, 20 }, Bank.Game, true);
@@ -198,6 +200,9 @@ public sealed class PretendHeadset : IDeviceSource
 
     /// <summary>The playback loudness level the headset currently holds, in decibels.</summary>
     public float LoudnessDb { get { lock (_gate) return _loudnessDb; } }
+
+    /// <summary>The flash the firmware edits touch, which flash reads are answered from.</summary>
+    public PretendFlash Flash { get; } = new();
 
     /// <summary>Every frame sent, in order.</summary>
     public IReadOnlyList<byte[]> Sent
@@ -352,6 +357,10 @@ public sealed class PretendHeadset : IDeviceSource
             _sent.Add(frame);
             if (IsLoudnessCommand(frame))
                 Loudness(frame);
+            else if (IsFlashRead(frame))
+                ReplyFlash(frame);
+            else if (IsTransmitterFlashRead(frame))
+                ReplyTransmitterFlash(frame);
             else if (_atlas && IsLightRead(frame))
                 ReplyLight();
             else if (_atlas && IsInputsRead(frame))
@@ -459,6 +468,37 @@ public sealed class PretendHeadset : IDeviceSource
         message[5] = (byte)(LoudnessBoost.CommandId >> 8);
         payload.CopyTo(message, 6);
         Fragment(message);
+    }
+
+    // -- flash reads (RACE command 0x1680) ------------------------------------
+
+    private static bool IsFlashRead(byte[] frame) =>
+        frame.Length >= 15 && frame[0] == Frames.OutReportId
+        && frame[3] == Frames.RaceStart && frame[4] == Frames.RaceCommand
+        && (frame[7] | (frame[8] << 8)) == FlashRead.CommandId;
+
+    /// <summary>Queues the headset's answer to a flash read, from <see cref="Flash"/>.</summary>
+    private void ReplyFlash(byte[] frame)
+    {
+        if (_atlas || !_on) return;
+        int address = BinaryPrimitives.ReadInt32LittleEndian(frame.AsSpan(11, 4));
+        Fragment(FlashRead.Reply(address, Flash.Word(address)));
+    }
+
+    // -- transmitter flash reads (RACE command 0x0201) -----------------------
+
+    private static bool IsTransmitterFlashRead(byte[] frame) =>
+        frame.Length >= 15 && frame[0] == Frames.OutReportId
+        && frame[3] == Frames.RaceStart && frame[4] == Frames.RaceCommand
+        && (frame[7] | (frame[8] << 8)) == FlashRead.TransmitterCommandId;
+
+    /// <summary>Queues the transmitter's answer to a flash read, from <see cref="Flash"/>.</summary>
+    /// <remarks>The transmitter answers itself even while the headset is off.</remarks>
+    private void ReplyTransmitterFlash(byte[] frame)
+    {
+        if (_atlas || _product != DockProduct) return;
+        int address = BinaryPrimitives.ReadInt32LittleEndian(frame.AsSpan(10, 4));
+        Fragment(FlashRead.TransmitterReply(address, Flash.Word(address)));
     }
 
     // -- the transmitter's light (a RACE command the transmitter answers) -----

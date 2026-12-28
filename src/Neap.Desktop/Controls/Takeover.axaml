@@ -1,0 +1,54 @@
+<UserControl
+    x:Class="Neap.Desktop.Controls.Takeover"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:chrome="using:Avalonia.Controls.Chrome"
+    xmlns:loc="using:Neap.Desktop.Localization"
+    Background="{DynamicResource NeapScrimBrush}"
+    IsVisible="False">
+
+    <!--
+        Work that must not be left part way, over the whole window: the rest of
+        the app is dimmed and switched off behind it, and Close, once the work
+        has ended, is the only way out. The title bar's row still drags the
+        window, which can be minimised with the work in it.
+    -->
+    <Grid RowDefinitions="Auto,*">
+        <Border
+            Height="{StaticResource NeapTitleBarHeight}"
+            chrome:WindowDecorationProperties.ElementRole="TitleBar"
+            Background="Transparent" />
+        <Border
+            x:Name="Card"
+            Grid.Row="1"
+            MaxWidth="480"
+            Margin="16"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Center"
+            BorderBrush="{DynamicResource NeapPopupStrokeBrush}"
+            Classes="card"
+            Focusable="True">
+            <!-- Heading and Close stay pinned while the body scrolls, so Close is never pushed out of view at the smallest window. -->
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="{StaticResource NeapSpaceL}">
+                <TextBlock
+                    x:Name="HeadingText"
+                    AutomationProperties.HeadingLevel="1"
+                    Classes="title"
+                    TextWrapping="Wrap" />
+                <ScrollViewer
+                    Grid.Row="1"
+                    VerticalScrollBarVisibility="Auto">
+                    <ContentControl x:Name="Body" />
+                </ScrollViewer>
+                <Button
+                    x:Name="CloseButton"
+                    Grid.Row="2"
+                    HorizontalAlignment="Right"
+                    AutomationProperties.AutomationId="TakeoverCloseButton"
+                    Classes="dialogbutton"
+                    IsVisible="False"
+                    loc:Uid.Value="Takeover_Close" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

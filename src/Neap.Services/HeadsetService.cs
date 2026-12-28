@@ -134,7 +134,7 @@ public sealed class HeadsetService : IDisposable
     private int? _lastLinkFlag;
     private int _pendingRaise;
 
-    private sealed record Job(Func<HeadsetClient, object?> Work, TaskCompletionSource<object?> Done);
+    private sealed record Job(Func<HeadsetClient, object?> Work, TaskCompletionSource<object?> Done, bool TransmitterAlone = false);
 
     /// <param name="devices">Where the headset's transmitters are looked for.</param>
     /// <param name="cabled">
@@ -532,11 +532,13 @@ public sealed class HeadsetService : IDisposable
     /// transmitters and anything else needing a round trip goes through here
     /// rather than opening a second handle.
     /// </summary>
-    public Task<T> Post<T>(Func<HeadsetClient, T> work)
+    /// <param name="work">What to do.</param>
+    /// <param name="transmitterAlone">Whether the work needs only the transmitter, so it is done with the headset off too, and may only read then.</param>
+    public Task<T> Post<T>(Func<HeadsetClient, T> work, bool transmitterAlone = false)
     {
         var done = new TaskCompletionSource<object?>(
             TaskCreationOptions.RunContinuationsAsynchronously);
-        try { _jobs.Add(new Job(client => work(client), done)); }
+        try { _jobs.Add(new Job(client => work(client), done, transmitterAlone)); }
         catch (Exception ex) { done.TrySetException(ex); }
         WakeQuietly();
         return Unwrap<T>(done.Task);
@@ -1132,12 +1134,33 @@ public sealed class HeadsetService : IDisposable
     /// Fail everything queued. Done whenever nothing answers for the headset,
     /// so work asked for then fails at once, as its callers expect, rather
     /// than waiting for the headset to come back and then all running
-    /// together ahead of the chat wheel.
+    /// together ahead of the chat wheel. Work that needs only the transmitter
+    /// is done with it instead, where one is plugged in.
     /// </summary>
     private void FailWaiting(string why)
     {
         while (_jobs.TryTake(out var waiting))
+        {
+            if (waiting.TransmitterAlone && ServeAlone(waiting)) continue;
             waiting.Done.TrySetException(new HeadsetUnavailableException(why));
+        }
+    }
+
+    /// <summary>Does work with the transmitter alone, and says whether there was one to do it with.</summary>
+    private bool ServeAlone(Job job)
+    {
+        try
+        {
+            using var transmitter = HeadsetClient.TransmitterAlone(_devices);
+            if (transmitter is null) return false;
+            Serve(job, transmitter);
+            return true;
+        }
+        catch (TransportException ex)
+        {
+            AppLog.Write($"headset: the transmitter could not be opened on its own: {ex.Message}");
+            return false;
+        }
     }
 
     /// <summary>

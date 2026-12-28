@@ -1,5 +1,22 @@
 # Decisions
 
+## 2026-12-28 — The transmitter's firmware edits come in from Neap 0.6.1, the headset's do not
+
+- **Options:** merge Neap 0.6.1 whole; bring in its Firmware page with every
+  edit; bring in the page with the transmitter's edits alone; darken the ring
+  with the brightness setting as the headset goes.
+- **Chosen:** the page and its writer, with the transmitter's two edits alone,
+  on Windows. `FirmwareEdit.HeadsetReleased` is off.
+- **Why:** the owner asked for the dock's dark ring. The brightness setting
+  was tried in a pull request that was closed. The headset's edits need
+  Neap's later noise control, which reads the edit from the flash; Turt's
+  follows a setting, so the two could disagree. A whole merge brings in much
+  that was not asked for.
+- **Not yet tried by Turt on a real transmitter:** Neap's writer has written
+  one Charging Dock. Turt's copy has run only against the pretend one.
+- **Changes:** "Firmware edits wait for a later release" (22 October).
+- **Revisit if:** Neap 0.6 is merged whole, or a write goes wrong.
+
 ## 2026-10-25 — Turt takes in Neap 0.3.0, but keeps its own mini panel
 
 - **Options:** take Neap 0.3.0 whole, mini panel included; take its

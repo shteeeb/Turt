@@ -1,123 +1,181 @@
-using System.Text;
 using Neap.Core.Firmware;
+using Neap.Core.Pretend;
 
 namespace Neap.Services;
 
-/// <summary>How a section's write ended, as the headset said after reading it back.</summary>
-public enum WriteResult
-{
-    /// <summary>What was read back is what was written.</summary>
-    Verified,
-
-    /// <summary>It did not match, and the headset put stock back itself before restarting.</summary>
-    Reverted,
-}
-
-/// <summary>What writes sections of a headset's firmware, in its download mode.</summary>
+/// <summary>What reads and writes sections of a headset's firmware, in its download mode.</summary>
 /// <remarks>
 /// <para>
-/// Pretend mode has <see cref="PretendFirmwareWriter"/>. A writer for a real
-/// headset is still to come, ported from SP2Tools' flasher; until then a real
-/// headset has none, and nothing is written to it.
+/// A writer does what it is asked and throws when it cannot.
+/// <see cref="FirmwareEditService"/> decides what is written and in what
+/// order, saves the backups, reads each write back over the cable and puts a
+/// section back as it was when the read back does not match.
 /// </para>
 /// <para>
-/// A writer does what it is asked and throws when it cannot.
-/// <see cref="FirmwareEditService"/> decides the order and what is written.
+/// After a write the program restarts the chip into the firmware, with the
+/// cable still in; the chip does not come back in download mode by itself
+/// (SP2Tools F318, F319). Another session, or putting a section back, asks
+/// for the cable to be plugged in again.
 /// </para>
 /// </remarks>
 public interface IFirmwareWriter
 {
-    /// <summary>The mark the edits leave, one bit per edit, read while the headset is connected as usual, or null where it leaves none.</summary>
-    Task<int?> ReadMark();
+    /// <summary>The SHA-256 of each factory section on this headset, by address.</summary>
+    IReadOnlyDictionary<int, string> FactorySections { get; }
 
-    /// <summary>Waits until the headset is plugged in in download mode.</summary>
+    /// <summary>Gets whether the chip is in download mode and greeted, so it can be read and written without plugging in again.</summary>
+    bool Held { get; }
+
+    /// <summary>Waits until the person has plugged the switched-off headset in, and greets it in download mode.</summary>
     Task WaitForDownloadMode(CancellationToken cancel);
 
-    /// <summary>Reaches the headset in download mode, and gives the firmware version on its chip.</summary>
-    Task<string> Connect();
+    /// <summary>Reads a whole section in download mode.</summary>
+    Task<byte[]> Read(int sector);
 
-    /// <summary>Saves a section as it is now, and gives the file it went to.</summary>
-    Task<string> Backup(int sector, string folder);
+    /// <summary>Writes one or two sections; the chip then restarts into the firmware and is no longer held.</summary>
+    /// <param name="sections">Each section's address and its bytes, in the order written.</param>
+    Task Write(IReadOnlyList<(int Sector, byte[] Bytes)> sections);
 
-    /// <summary>Writes a section as stock with these edits in it.</summary>
-    /// <param name="sector">The section, by address.</param>
-    /// <param name="held">The edits the section holds once written; everything else in it is stock.</param>
-    /// <param name="percent">Told how much is written, from 0 to 100.</param>
-    Task Write(int sector, IReadOnlyList<FirmwareEdit> held, IProgress<int> percent);
-
-    /// <summary>Has the headset read back the section it last wrote, and put stock back itself if it does not match.</summary>
-    Task<WriteResult> Verify(int sector);
-
-    /// <summary>Writes a section back as a backup holds it, and verifies it the same way.</summary>
-    Task<WriteResult> Restore(string backup, IProgress<int> percent);
-
-    /// <summary>Waits until the headset is back, connected as usual.</summary>
-    Task WaitForHeadset(CancellationToken cancel);
+    /// <summary>Lets the chip go at the end of a run, so the next run plugs in afresh.</summary>
+    void LetGo();
 }
 
+/// <summary>Writes a Stealth Pro II's firmware through its chip's download mode.</summary>
+/// <remarks>
+/// <para>
+/// The sections' bytes are loaded at <see cref="WriteProgram.PayloadAddress"/>,
+/// the program that writes them at <see cref="WriteProgram.LoadAddress"/>, and
+/// the program is started. It erases and programs each section and restarts
+/// the chip into the firmware, so the port goes.
+/// </para>
+/// <para>
+/// Closing a port that has gone can hang for about half a minute (F319), so a
+/// port is always closed in the background, and the chip is looked for again
+/// only once that close is over, so the same port name is free to open.
+/// </para>
+/// </remarks>
+public sealed class BootRomFirmwareWriter : IFirmwareWriter
+{
+    private BootRom? _chip;
+    private Task _closing = Task.CompletedTask;
+
+    public IReadOnlyDictionary<int, string> FactorySections => FirmwareEdit.FactorySections;
+
+    public bool Held => _chip is not null;
+
+    public async Task WaitForDownloadMode(CancellationToken cancel)
+    {
+        Release();
+        if (!_closing.IsCompleted)
+        {
+            AppLog.Write("firmware: waiting for the last port to close before looking for the chip");
+            await _closing.WaitAsync(cancel);
+        }
+        _chip = await BootRomPort.Open(cancel);
+    }
+
+    public Task<byte[]> Read(int sector) => Task.Run(() =>
+        Chip.ReadSector(sector) ?? throw new IOException($"section {sector:X8} could not be read in download mode"));
+
+    public async Task Write(IReadOnlyList<(int Sector, byte[] Bytes)> sections)
+    {
+        var program = WriteProgram.For(sections.Select(section => section.Sector).ToList());
+        byte[] payload = [.. sections.SelectMany(section => section.Bytes)];
+        var took = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            await Task.Run(() =>
+            {
+                if (!Chip.SendDa(WriteProgram.PayloadAddress, payload)) throw new IOException("the chip did not take the sections' bytes");
+                AppLog.Write($"firmware: sections' bytes loaded in {took.ElapsedMilliseconds} ms");
+                if (!Chip.SendDa(WriteProgram.LoadAddress, program)) throw new IOException("the chip did not take the program that writes them");
+                AppLog.Write($"firmware: write program loaded at {took.ElapsedMilliseconds} ms");
+                // The program restarts the chip when it has written, so the port can go mid-answer. That is the write
+                // finishing, not failing (SP2Tools F318); the read back decides.
+                try
+                {
+                    Chip.JumpDa(WriteProgram.LoadAddress | 1);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    AppLog.Write($"firmware: the port went as the write program started ({ex.Message})");
+                }
+                AppLog.Write($"firmware: write program started at {took.ElapsedMilliseconds} ms");
+            });
+        }
+        finally
+        {
+            // Started or not, the chip is not to be used again without plugging in afresh.
+            Release();
+        }
+    }
+
+    public void LetGo() => Release();
+
+    private BootRom Chip => _chip ?? throw new InvalidOperationException("the headset is not in download mode");
+
+    /// <summary>Lets the chip go, closing its port in the background, after any close already under way.</summary>
+    private void Release()
+    {
+        if (_chip is not { } gone) return;
+        _chip = null;
+        var before = _closing;
+        _closing = Task.Run(async () =>
+        {
+            await before;
+            try
+            {
+                gone.Dispose();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                AppLog.Write($"firmware: closing the port: {ex.Message}");
+            }
+        });
+    }
+}
 /// <summary>The pretend headset's firmware: the whole flow, with a pause at each step, and nothing real written.</summary>
 /// <remarks>
-/// Each section remembers which edits it holds, and an edit is on once every
-/// section it touches holds it, so a plan cut short shows as it would on a
-/// headset. The person plugging the headset in is a short wait.
+/// It reads and writes the pretend headset's <see cref="PretendFlash"/>, which
+/// the headset's flash reads answer from, so a run cut short shows as it would
+/// on a headset. The person plugging the headset in is a short wait.
 /// </remarks>
-/// <param name="build">The firmware version its chip holds.</param>
-/// <param name="reverts">Whether every write fails its read back, so the headset's own revert can be seen.</param>
-public sealed class PretendFirmwareWriter(string build, bool reverts) : IFirmwareWriter
+/// <param name="flash">The pretend headset's flash.</param>
+/// <param name="lost">Whether every write is lost, so a write that does not read back, and Neap putting the section back, can be seen.</param>
+public sealed class PretendFirmwareWriter(PretendFlash flash, bool lost) : IFirmwareWriter
 {
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(600);
     private static readonly TimeSpan Plugging = TimeSpan.FromSeconds(3);
+    // Unplugging and plugging in again takes the person longer, and leaves time to press Stop in a check.
+    private static readonly TimeSpan PluggingAgain = TimeSpan.FromSeconds(8);
+    private bool _wrote;
+    private int _writes;
 
-    private readonly Dictionary<int, HashSet<string>> _held = [];
-    private (int Sector, IReadOnlyList<FirmwareEdit> Held)? _written;
+    public IReadOnlyDictionary<int, string> FactorySections => flash.FactorySections;
 
-    public Task<int?> ReadMark() => Task.FromResult<int?>(FirmwareEdit.MarkOf(
-        FirmwareEdit.All.Where(edit => edit.Sectors.All(sector => Holds(sector).Contains(edit.Id)))));
+    public bool Held { get; private set; }
 
-    public Task WaitForDownloadMode(CancellationToken cancel) => Task.Delay(Plugging, cancel);
+    public void LetGo() => (Held, _wrote) = (false, false);
 
-    public async Task<string> Connect()
+    public async Task WaitForDownloadMode(CancellationToken cancel)
+    {
+        await Task.Delay(_wrote ? PluggingAgain : Plugging, cancel);
+        Held = true;
+    }
+
+    public async Task<byte[]> Read(int sector)
     {
         await Task.Delay(Pause);
-        return build;
+        return flash.Read(sector);
     }
 
-    public async Task<string> Backup(int sector, string folder)
+    public async Task Write(IReadOnlyList<(int Sector, byte[] Bytes)> sections)
     {
-        await Task.Delay(Pause);
-        Directory.CreateDirectory(folder);
-        string file = Path.Combine(folder, FirmwareBackup.FileName(DateTime.Now, sector, build));
-        await File.WriteAllTextAsync(file, string.Join('\n', Holds(sector)), Encoding.UTF8);
-        return file;
+        await Task.Delay(Pause * 2);
+        Held = false;
+        _wrote = true;
+        // Every other write is lost, so the put back that follows lands and the headset is left as it was.
+        if (lost && ++_writes % 2 == 1) return;
+        foreach (var (sector, bytes) in sections) flash.Write(sector, bytes);
     }
-
-    public async Task Write(int sector, IReadOnlyList<FirmwareEdit> held, IProgress<int> percent)
-    {
-        for (int done = 0; done <= 100; done += 10)
-        {
-            percent.Report(done);
-            await Task.Delay(Pause / 6);
-        }
-        _written = (sector, held);
-    }
-
-    public async Task<WriteResult> Verify(int sector)
-    {
-        await Task.Delay(Pause);
-        if (reverts || _written is not { } written || written.Sector != sector) return WriteResult.Reverted;
-        _held[sector] = written.Held.Select(edit => edit.Id).ToHashSet();
-        return WriteResult.Verified;
-    }
-
-    public async Task<WriteResult> Restore(string backup, IProgress<int> percent)
-    {
-        var saved = FirmwareBackup.Of(backup) ?? throw new InvalidDataException($"{Path.GetFileName(backup)} is not a backup Neap made");
-        var ids = (await File.ReadAllTextAsync(backup)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        await Write(saved.Sector, FirmwareEdit.All.Where(edit => ids.Contains(edit.Id)).ToList(), percent);
-        return await Verify(saved.Sector);
-    }
-
-    public Task WaitForHeadset(CancellationToken cancel) => Task.Delay(Plugging, cancel);
-
-    private HashSet<string> Holds(int sector) => _held.TryGetValue(sector, out var ids) ? ids : [];
 }

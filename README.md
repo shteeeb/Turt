@@ -331,6 +331,11 @@ confirmed ranges. The one write known to cause harm, a transmitter slot's
 base address, is refused outright. Nothing touches the firmware update path,
 which is signed and encrypted.
 
+The one exception is the Firmware page (Windows, Stealth Pro II), which is off
+until it is turned on in Settings. It writes the transmitter's flash in the
+chip's download mode. It saves each section first, refuses a section it does
+not recognise, and reads back what it wrote.
+
 One warning worth repeating from the findings: a transmitter will answer
 questions about a headset it can no longer reach, with stale values, and the
 chip vendor's own firmware commands reach only the USB device you are plugged

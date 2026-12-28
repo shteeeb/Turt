@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using Neap.Core.Audio;
+using Neap.Core.Firmware;
 using Neap.Core.Hid;
 using Neap.Core.Protocol;
 using Neap.Core.Settings;
@@ -175,6 +176,16 @@ public sealed class HeadsetClient : IDisposable
             client?.Dispose();
         }
         return null;
+    }
+
+    /// <summary>A client that only reads, for the one transmitter plugged in, whether or not a headset answers through it; null unless there is exactly one.</summary>
+    /// <remarks>A transmitter answers reads of its own flash with the headset off, when <see cref="Behind"/> finds nothing.</remarks>
+    public static HeadsetClient? TransmitterAlone(IDeviceSource devices)
+    {
+        var here = devices.Candidates()
+            .Where(device => Transmitters.PieceOf(device.ProductId) is Transmitters.Piece.Dock or Transmitters.Piece.Transmitter)
+            .ToList();
+        return here.Count == 1 ? new HeadsetClient(allowWrites: false, devices.Open(here[0]), ownsTransport: true) : null;
     }
 
     public string Device => _transport.Describe();
@@ -467,6 +478,33 @@ public sealed class HeadsetClient : IDisposable
     /// <summary>Reads the transmitter's light level as the transmitter gives it, or null when it gives none; see <see cref="TransmitterLight"/>.</summary>
     public int? ReadTransmitterLight(TimeSpan wait) =>
         Exchange(TransmitterLight.ReadFrame, report => TransmitterLight.LevelInReply(report), wait);
+
+    /// <summary>Reads a run of flash from the headset or transmitter, or null when any part of it gives no reply; see <see cref="FlashRead"/>.</summary>
+    /// <param name="address">Where the run starts.</param>
+    /// <param name="length">How many bytes.</param>
+    /// <param name="wait">How long to wait for each four-byte read.</param>
+    /// <param name="target">Which device's flash to read: the headset (0x1680) or the transmitter (0x0201).</param>
+    public byte[]? ReadFlash(int address, int length, TimeSpan wait, EditTarget target = EditTarget.Headset)
+    {
+        if (target == EditTarget.Transmitter && !RelayThroughBase) return null;
+        var run = new List<byte>();
+        int first = address & ~(FlashRead.WordSize - 1);
+        foreach (int word in FlashRead.Words(address, length))
+        {
+            uint? read = null;
+            for (int attempt = 0; attempt < FlashTries && read is null; attempt++)
+                read = target == EditTarget.Transmitter
+                    ? Exchange(FlashRead.TransmitterReadFrame(word), report => FlashRead.TransmitterWordInReply(report, word), wait)
+                    : Exchange(FlashRead.ReadFrame(word, RelayThroughBase), report => FlashRead.WordInReply(report, word), wait);
+            if (read is not uint bytes) return null;
+            run.AddRange(BitConverter.GetBytes(bytes));
+        }
+        return run.GetRange(address - first, length).ToArray();
+    }
+
+    /// <summary>How many times a four-byte flash read is asked before it is taken as unanswered.</summary>
+    /// <remarks>Reads through the dock go unanswered now and then (SP2Tools: about one in a thousand).</remarks>
+    private const int FlashTries = 3;
 
     /// <summary>
     /// Sends one request and watches the input report for a reply the matcher

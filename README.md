@@ -11,7 +11,7 @@ notification area, automatic switching of Windows' sound devices, a frosted
 glass mini panel with its own shortcut, and a Mode button that can skip
 "off". Everything else is Neap's work, under the same licence.
 
-**[Download the latest release](https://github.com/steeben/Turt/releases/latest)**
+**[Download the latest release](https://github.com/shteeeb/Turt/releases/latest)**
 · Windows 10 version 2004 or later, 64-bit · Linux, 64-bit, on any desktop
 with PulseAudio or PipeWire
 
@@ -159,7 +159,7 @@ The [changelog](CHANGELOG.md) has the full list, and what's not included.
 
 ## Install on Windows
 
-1. From the [latest release](https://github.com/steeben/Turt/releases/latest),
+1. From the [latest release](https://github.com/shteeeb/Turt/releases/latest),
    download `Turt-<version>-win-x64.zip`.
 2. Unzip it to a folder of its own, such as `C:\Users\<you>\Apps\Turt`.
 3. Run `Turt.exe`.
@@ -192,7 +192,7 @@ Get-FileHash Turt-<version>-win-x64.zip
 
 ## Install on Linux
 
-1. From the [latest release](https://github.com/steeben/Turt/releases/latest),
+1. From the [latest release](https://github.com/shteeeb/Turt/releases/latest),
    download `Turt-<version>-x86_64.AppImage`.
 2. Make it runnable: in a terminal, `chmod +x Turt-<version>-x86_64.AppImage`,
    or in your file manager tick **Allow executing as a program**. Then run it.
@@ -251,7 +251,7 @@ a real one, and a Wayland-only desktop and a screen reader on Linux haven't
 been tried. There is no installer yet, and it was written with AI assistance.
 
 Found a problem with something Turt adds? [Open an issue on
-Turt](https://github.com/steeben/Turt/issues). In **Settings → Problems and
+Turt](https://github.com/shteeeb/Turt/issues). In **Settings → Problems and
 other headsets** you can record while it happens; its **Report on GitHub**
 button still opens an issue on Neap, which is the right place for problems
 Neap has too. Have another Turtle Beach headset that works with Swarm II?

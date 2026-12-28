@@ -28,6 +28,11 @@ and date.
   chat wheel mix, the noise control on the Mode button and the microphone
   mute that follows the headset stop until a window opens.
 
+### Fixed
+
+- Turt finds its updates again. Its page on GitHub moved to a new account
+  name, and Turt refused every download from there.
+
 ## 0.3.1 — 2026-10-25
 
 Brings in Neap 0.3.0. Turt's mini panel stays as it was, with its dial,
